@@ -1,0 +1,70 @@
+{
+  "scopeName": "source.baml",
+  "patterns": [
+    { "include": "#blockstring" },
+    { "include": "#string" },
+    { "include": "#attribute" },
+    { "include": "#declaration" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#constants" },
+    { "include": "#number" },
+    { "include": "#ops" }
+  ],
+  "repository": {
+    "blockstring": {
+      "name": "string.quoted.other.block.baml",
+      "begin": "#\"",
+      "end": "\"#",
+      "patterns": [
+        {
+          "name": "meta.embedded.expression.baml",
+          "begin": "\\{\\{",
+          "end": "\\}\\}",
+          "beginCaptures": { "0": { "name": "punctuation.section.embedded.baml" } },
+          "endCaptures": { "0": { "name": "punctuation.section.embedded.baml" } },
+          "patterns": [{ "name": "variable.other.baml", "match": "[A-Za-z_][A-Za-z0-9_.]*" }]
+        }
+      ]
+    },
+    "string": {
+      "name": "string.quoted.double.baml",
+      "begin": "\"",
+      "end": "\"|$"
+    },
+    "attribute": {
+      "name": "storage.modifier.baml",
+      "match": "@(alias|description)\\b"
+    },
+    "declaration": {
+      "match": "\\b(class|enum|function)\\s+([A-Za-z_][A-Za-z0-9_]*)|\\b(client)\\s*<\\s*(llm)\\s*>\\s*([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": { "name": "keyword.control.baml" },
+        "2": { "name": "entity.name.type.baml" },
+        "3": { "name": "keyword.control.baml" },
+        "4": { "name": "keyword.control.baml" },
+        "5": { "name": "entity.name.type.baml" }
+      }
+    },
+    "keywords": {
+      "name": "keyword.control.baml",
+      "match": "\\b(class|enum|client|llm|function|provider|options|prompt|env)\\b"
+    },
+    "types": {
+      "name": "support.type.baml",
+      "match": "\\b(bool|int|float|string|null)\\b"
+    },
+    "constants": {
+      "name": "constant.language.baml",
+      "match": "\\b(true|false)\\b"
+    },
+    "number": {
+      "name": "constant.numeric.baml",
+      "match": "-?\\b[0-9]+(\\.[0-9]+)?\\b"
+    },
+    "ops": {
+      "name": "keyword.operator.baml",
+      "match": "->|\\?|\\[\\]"
+    }
+  }
+}

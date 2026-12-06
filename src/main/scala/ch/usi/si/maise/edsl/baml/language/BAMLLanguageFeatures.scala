@@ -1,0 +1,98 @@
+package ch.usi.si.maise.edsl.baml.language
+
+import scala.util.Failure
+import scala.util.Success
+import scala.util.Try
+
+import scala.scalajs.js.JSConverters.*
+
+import facades.vscode.mod.TextDocument
+import facades.vscode.mod.DocumentSymbol
+import facades.vscode.mod.DocumentSymbolProvider
+import facades.vscode.mod.DefinitionProvider
+import facades.vscode.mod.Location
+import facades.vscode.mod.Diagnostic
+import facades.vscode.mod.DiagnosticSeverity
+import facades.vscode.mod.Range
+import facades.vscode.mod.window
+import facades.vscode.mod.languages.*
+
+import ch.usi.si.maise.edsl.baml.externalDSL.BAMLParser
+import ch.usi.si.maise.edsl.baml.model.BAMLFile
+
+import org.parboiled2.ParseError
+import org.parboiled2.ErrorFormatter
+
+/** A module containing supported language features for the BAML external DSL.
+  *
+  * For now, it only supports diagnostics: the providers are placeholders.
+  */
+object BAMLLanguageFeatures:
+
+  lazy val diagnostics = createDiagnosticCollection("baml")
+
+  private var optionalParser: Option[BAMLParser] = None
+
+  val parseAndRefreshDiagnostics = (textDocument: TextDocument) =>
+    val text = textDocument.getText()
+    this.optionalParser = Some(BAMLParser(text))
+    optionalParser.foreach: parser =>
+      val parserResult = parser.BAMLDSL.run()
+      refreshDiagnostics(textDocument, parserResult)
+
+  /** A function that refreshes diagnostics for a given document.
+    *
+    * The function collects all the diagnostics in the symbolTable and adds
+    * parsing errors from the parsing process.
+    */
+  val refreshDiagnostics =
+    (textDocument: TextDocument, parserResult: Try[BAMLFile]) =>
+      optionalParser.foreach: parser =>
+        val diagnosticsArray = parser.symbolTable.diagnostics.toJSArray
+        parserResult match
+          case Failure(e @ ParseError(pos, _, traces)) =>
+            val errorMsg = parser.formatError(
+              e,
+              ErrorFormatter(
+                showExpected = true,
+                showPosition = false,
+                showLine = false,
+                showTraces = false,
+                showFrameStartOffset = false
+              )
+            )
+            val range = new Range(
+              pos.line - 1,
+              pos.column - 1,
+              pos.line - 1,
+              pos.column - 1
+            );
+            val diagnostic =
+              Diagnostic(range, errorMsg, DiagnosticSeverity.Error);
+            if !errorMsg.contains("Failure to Ignore") then
+              diagnosticsArray += diagnostic
+          case Failure(_) => ()
+          case Success(_) => ()
+        diagnostics.set(textDocument.uri, diagnosticsArray);
+
+  /** Exercise 2.
+    */
+  val BAMLDocumentSymbolProvider =
+    DocumentSymbolProvider((textDocument, cancellationResult) =>
+      Seq[DocumentSymbol]().toJSArray
+    )
+
+  /** An output channel that you can use for logs.
+    */
+  lazy val bamlOutputChannel =
+    window.createOutputChannel("BAML Output Channel")
+
+  /** Exercise 3.
+    */
+  val BAMLDefinitionProvider =
+    DefinitionProvider((textDocument, position, _) =>
+      val result: Option[Location] = None
+      result.orNull
+    )
+
+end BAMLLanguageFeatures

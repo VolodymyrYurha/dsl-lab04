@@ -1,0 +1,52 @@
+{
+	"name": "vscode-scalajs-baml-languagefeatures",
+	"displayName": "vscode-scalajs-baml-languagefeatures",
+	"description": "",
+	"version": "1.2026.1",
+	"engines": {
+		"vscode": "^1.146.0"
+	},
+	"categories": [
+		"Other"
+	],
+	"activationEvents": [
+		"onLanguage:gothic",
+		"onLanguage:baml"
+	],
+	"main": "./out/extension",
+	"contributes": {
+		"commands": [
+      {
+        "command": "gothic.clearProblems",
+        "title": "Gothic Clear Problems"
+      }
+		],
+		"languages": [
+			{
+				"id": "gothic",
+				"extensions": [
+					".gothic"
+				]
+			},
+			{
+				"id": "baml",
+				"extensions": [
+					".baml"
+				],
+				"configuration": "./syntaxes/baml.language-configuration.json"
+			}
+		],
+		"grammars": [
+			{
+				"language": "gothic",
+				"scopeName": "source.gothic",
+				"path": "./syntaxes/gothic.tmGrammar.json"
+			},
+			{
+				"language": "baml",
+				"scopeName": "source.baml",
+				"path": "./syntaxes/baml.tmGrammar.json"
+			}
+		]
+	}
+}

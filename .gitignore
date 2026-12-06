@@ -1,0 +1,9 @@
+.metals/
+.vscode/
+project/*/
+project/metals.sbt
+target/
+.bloop/
+.bsp/
+out/
+.DS_Store

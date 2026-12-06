@@ -1,0 +1,24 @@
+{
+  "scopeName": "source.gothic",
+  "patterns": [{ "include": "#expression" }],
+  "repository": {
+    "expression": {
+      "patterns": [{ "include": "#keywords" }, { "include": "#ops" }, { "include": "#code" }, { "include": "#constant" }]
+    },
+    "keywords": {
+      "match": "statemachine|assert|equals|when|effects|reset|counters|states|events|initial|transitions|with|code|commands|from|actions|->",
+      "name": "keyword.control"
+    },
+    "ops": {
+      "match": "->",
+      "name": "keyword.operator"
+    },
+    "code": {  
+      "name": "string.quoted.single.untitled",
+      "begin": "'",
+      "end": "'",
+      "patterns": [{ "name": "constant.character.escape.untitled", "match": "\\." }]
+    },
+    "constant": { "name": "support.constant", "match": "\\$[a-zA-Z0-9_]+" }
+  }
+}

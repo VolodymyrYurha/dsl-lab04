@@ -1,0 +1,50 @@
+statemachine {
+  commands {
+    unlockDoor with code 'ULAR',
+    lockPanel with code 'LKPN', 
+    lockDoor with code 'LKDR',
+    unlockPanel with code 'ULPN' 
+  }  
+
+  states {
+    initial idle with actions (unlockDoor, unlockDoor),
+    activeState,
+    waitingForLightState, 
+    waitingForDrawerState, 
+    unlockedPanelState with actions (lockDoor, unlockPanel)
+  }
+
+  events {
+    doorClosed with code 'DRCL', 
+    drawerOpen with code 'DROP', 
+    lightsOn with code 'LION', 
+    doorOpened with code 'DROP',
+    panelClosed with code 'PNCL'
+  }
+      
+  transitions from idle {
+    doorClosed -> activeState;
+  }
+      
+  transitions from activeState { 
+    doorOpened -> idle;
+    drawerOpen -> waitingForLightState;
+    lightsOn -> waitingForDrawerState;
+  } 
+       
+  transitions from waitingForLightState {
+    lightsOn -> unlockedPanelState;
+  }
+      
+  transitions from waitingForDrawerState {
+    drawerOpen -> unlockedPanelState;
+  }
+      
+  transitions from unlockedPanelState {
+    panelClosed -> idle;
+  } 
+}
+
+assert doorClosed, drawerOpen equals waitingForLightState;
+assert doorClosed, drawerOpen, lightsOn equals unlockedPanelState;
+assert doorClosed, doorOpened, doorClosed,  lightsOn, drawerOpen equals unlockedPanelState;
