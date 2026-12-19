@@ -214,30 +214,61 @@ class ParserTests extends AnyWordSpec with should.Matchers with TestUtils:
       "requirement failed: a client must have a model option with a string value"
   )
 
+  def referenceDiagnosticsTest(
+      file: String,
+      expected: List[ExpectedDiagnostic]
+  ) =
+    val parser = BAMLParser(file)
+    val result = parser.BAMLDSL.run()
+    result should not be successful
+    inside(result):
+      case Failure(ParseError(_, _, RuleTrace(_, Fail(actualMessage)) :: _)) =>
+        actualMessage.replaceAll("\\[|\\]", "") should startWith(
+          "Failure to Ignore"
+        )
+    val actual = parser.symbolTable.diagnostics.map: diagnostic =>
+      ExpectedDiagnostic(
+        diagnostic.message,
+        diagnostic.range.start.line.toInt,
+        diagnostic.range.start.character.toInt,
+        diagnostic.range.end.character.toInt
+      )
+    actual should equal(expected)
+
   val invalidReferences = List(
-    "class A { b B }" -> "Type named B has not been declared",
-    "class Node { next Node? }" -> "Type named Node has not been declared",
-    "class A { b B }\nclass B { x int }" -> "Type named B has not been declared",
+    "class A { b B }" ->
+      List(ExpectedDiagnostic("type name B has not been defined", 0, 12, 13)),
+    "class Node { next Node? }" ->
+      List(
+        ExpectedDiagnostic("type name Node has not been defined", 0, 18, 22)
+      ),
+    "class A { b B }\nclass B { x int }" ->
+      List(ExpectedDiagnostic("type name B has not been defined", 0, 12, 13)),
     "client<llm> A { provider openai options { model \"gpt-4o\" } }\nclass B { c A }" ->
-      "Name A has not been declared as a type"
+      List(ExpectedDiagnostic("Name A is not a type", 1, 12, 13))
   )
 
   val functionWithModel =
     "client<llm> MyModel { provider openai options { model \"gpt-4o\" } }\n"
 
   val invalidFunctions = List(
-    "function F(x: int) -> int { client C prompt #\"x\"# }" ->
-      "client named C has not been declared",
-    "class C { x int }\nfunction F(x: int) -> int { client C prompt #\"x\"# }" ->
-      "Name C has not been declared as a client",
     s"${functionWithModel}function f(x: int) -> int { client MyModel prompt #\"x\"# }" ->
       "requirement failed: function names must start with an uppercase letter",
     s"${functionWithModel}function F(x: int, x: string) -> int { client MyModel prompt #\"x\"# }" ->
-      "requirement failed: parameter names must be distinct",
+      "requirement failed: parameter names must be distinct"
+  )
+
+  val invalidFunctionReferences = List(
+    "function F(x: int) -> int { client C prompt #\"x\"# }" ->
+      List(ExpectedDiagnostic("client name C has not been defined", 0, 35, 36)),
+    "class C { x int }\nfunction F(x: int) -> int { client C prompt #\"x\"# }" ->
+      List(ExpectedDiagnostic("Name C is not a client", 1, 35, 36)),
     s"${functionWithModel}function F(x: Resume) -> int { client MyModel prompt #\"x\"# }" ->
-      "Type named Resume has not been declared",
+      List(
+        ExpectedDiagnostic("type name Resume has not been defined", 1, 14, 20)
+      ),
     s"${functionWithModel}function F(x: int) -> int { client MyModel prompt #\"x\"# }\nclass A { f F }" ->
-      "Name F has not been declared as a type"
+      List(ExpectedDiagnostic("Name F is not a type", 2, 12, 13))
   )
 
   val files = List(
@@ -364,14 +395,19 @@ class ParserTests extends AnyWordSpec with should.Matchers with TestUtils:
           semanticFailureTest(file, expectedMessage)
 
     "parsing references to undeclared types, to the declared class itself, to types declared later, or to clients" should:
-      invalidReferences.foreach: (file, expectedMessage) =>
-        s"fail to recognize `${file.replace("\n", "\\n")}` with proper message" in:
-          semanticFailureTest(file, expectedMessage)
+      invalidReferences.foreach: (file, expectedDiagnostics) =>
+        s"fail to recognize `${file.replace("\n", "\\n")}` and produce a diagnostic on the wrong reference" in:
+          referenceDiagnosticsTest(file, expectedDiagnostics)
 
     "parsing invalid function declarations" should:
       invalidFunctions.foreach: (file, expectedMessage) =>
         s"fail to recognize `${file.replace("\n", "\\n")}` with proper message" in:
           semanticFailureTest(file, expectedMessage)
+
+    "parsing function declarations with wrong references to types or clients" should:
+      invalidFunctionReferences.foreach: (file, expectedDiagnostics) =>
+        s"fail to recognize `${file.replace("\n", "\\n")}` and produce a diagnostic on the wrong reference" in:
+          referenceDiagnosticsTest(file, expectedDiagnostics)
 
     "parsing redeclared names or members" should:
       redeclarations.foreach: (file, expectedDiagnostics) =>
