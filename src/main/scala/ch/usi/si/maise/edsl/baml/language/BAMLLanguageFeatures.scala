@@ -94,7 +94,15 @@ object BAMLLanguageFeatures:
     */
   val BAMLDefinitionProvider =
     DefinitionProvider((textDocument, position, _) =>
-      val result: Option[Location] = None
+      val result: Option[Location] = this.optionalParser.flatMap: parser =>
+        val optReference = parser.symbolTable.references.find: reference =>
+          reference.vscPos.line == position.line &&
+            reference.vscPos.character <= position.character &&
+            position.character <= reference.vscEndPos.character
+        val optDefinition = optReference.flatMap: reference =>
+          parser.symbolTable.nameToDefinition.get(reference.elem)
+        optDefinition.map: definitionToken =>
+          Location(textDocument.uri, definitionToken.vscRange)
       result.orNull
     )
 
