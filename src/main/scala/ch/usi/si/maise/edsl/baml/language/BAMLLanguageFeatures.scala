@@ -18,6 +18,7 @@ import facades.vscode.mod.window
 import facades.vscode.mod.languages.*
 
 import ch.usi.si.maise.edsl.baml.externalDSL.BAMLParser
+import ch.usi.si.maise.edsl.baml.externalDSL.ParserFailures
 import ch.usi.si.maise.edsl.baml.model.BAMLFile
 
 import org.parboiled2.ParseError
@@ -69,7 +70,9 @@ object BAMLLanguageFeatures:
             );
             val diagnostic =
               Diagnostic(range, errorMsg, DiagnosticSeverity.Error);
-            if !errorMsg.contains("Failure to Ignore") then
+            
+            // failureToIgnore moveed to a separate constant. So we can reuse it to hide the error from diagnostics
+            if !errorMsg.contains(ParserFailures.failureToIgnore) then
               diagnosticsArray += diagnostic
           case Failure(_) => ()
           case Success(_) => ()
@@ -91,7 +94,15 @@ object BAMLLanguageFeatures:
     */
   val BAMLDefinitionProvider =
     DefinitionProvider((textDocument, position, _) =>
-      val result: Option[Location] = None
+      val result: Option[Location] = this.optionalParser.flatMap: parser =>
+        val optReference = parser.symbolTable.references.find: reference =>
+          reference.vscPos.line == position.line &&
+            reference.vscPos.character <= position.character &&
+            position.character <= reference.vscEndPos.character
+        val optDefinition = optReference.flatMap: reference =>
+          parser.symbolTable.nameToDefinition.get(reference.elem)
+        optDefinition.map: definitionToken =>
+          Location(textDocument.uri, definitionToken.vscRange)
       result.orNull
     )
 
