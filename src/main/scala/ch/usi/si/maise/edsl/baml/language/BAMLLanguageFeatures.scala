@@ -10,6 +10,8 @@ import facades.vscode.mod.TextDocument
 import facades.vscode.mod.DocumentSymbol
 import facades.vscode.mod.DocumentSymbolProvider
 import facades.vscode.mod.DefinitionProvider
+import facades.vscode.mod.ReferenceProvider
+import facades.vscode.mod.Position
 import facades.vscode.mod.Location
 import facades.vscode.mod.Diagnostic
 import facades.vscode.mod.DiagnosticSeverity
@@ -18,7 +20,10 @@ import facades.vscode.mod.window
 import facades.vscode.mod.languages.*
 
 import ch.usi.si.maise.edsl.baml.externalDSL.BAMLParser
+import ch.usi.si.maise.edsl.baml.externalDSL.ParserFailures
 import ch.usi.si.maise.edsl.baml.model.BAMLFile
+import ch.usi.si.maise.edsl.baml.model.Name
+import ch.usi.si.maise.edsl.common.Token
 
 import org.parboiled2.ParseError
 import org.parboiled2.ErrorFormatter
@@ -69,7 +74,9 @@ object BAMLLanguageFeatures:
             );
             val diagnostic =
               Diagnostic(range, errorMsg, DiagnosticSeverity.Error);
-            if !errorMsg.contains("Failure to Ignore") then
+            
+            // failureToIgnore moveed to a separate constant. So we can reuse it to hide the error from diagnostics
+            if !errorMsg.contains(ParserFailures.failureToIgnore) then
               diagnosticsArray += diagnostic
           case Failure(_) => ()
           case Success(_) => ()
@@ -87,12 +94,40 @@ object BAMLLanguageFeatures:
   lazy val bamlOutputChannel =
     window.createOutputChannel("BAML Output Channel")
 
+  private def isAtPosition(token: Token[Name], position: Position): Boolean =
+    token.vscPos.line == position.line &&
+      token.vscPos.character <= position.character &&
+      position.character <= token.vscEndPos.character
+
   /** Exercise 3.
     */
   val BAMLDefinitionProvider =
     DefinitionProvider((textDocument, position, _) =>
-      val result: Option[Location] = None
+      val result: Option[Location] = this.optionalParser.flatMap: parser =>
+        val optReference = parser.symbolTable.references.find: reference =>
+          isAtPosition(reference, position)
+        val optDefinition = optReference.flatMap: reference =>
+          parser.symbolTable.nameToDefinition.get(reference.elem)
+        optDefinition.map: definitionToken =>
+          Location(textDocument.uri, definitionToken.vscRange)
       result.orNull
+    )
+
+  val BAMLReferenceProvider =
+    ReferenceProvider((textDocument, position, _, _) =>
+      val result = this.optionalParser.toSeq.flatMap: parser =>
+        val symbolTable = parser.symbolTable
+        val declarations = symbolTable.nameToDefinition.values.toList
+        val optToken = (symbolTable.references ++ declarations).find: token =>
+          isAtPosition(token, position)
+        val tokens = optToken.toList.flatMap: token =>
+          if symbolTable.isTypeOrClient(token.elem) then
+            declarations.filter(declaration => declaration.elem == token.elem) ++
+              symbolTable.referencesTo(token.elem)
+          else List()
+        tokens.map: token =>
+          Location(textDocument.uri, token.vscRange)
+      result.toJSArray
     )
 
 end BAMLLanguageFeatures
