@@ -110,6 +110,12 @@ private case class SymbolTable(
   def addReference(nameToken: Token[Name]): SymbolTable =
     this.copy(references = nameToken :: references)
 
+  def isTypeOrClient(name: Name): Boolean =
+    resolveType(name).isSuccess || resolveClient(name).isSuccess
+
+  def referencesTo(name: Name): List[Token[Name]] =
+    references.filter(reference => reference.elem == name).reverse
+
   /** Resolves a name as a declared type, returning a class reference or an enum
     * reference depending on how the name has been declared.
     *
