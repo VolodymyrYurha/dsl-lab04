@@ -468,4 +468,18 @@ class AdditionalParserTests extends AnyWordSpec with should.Matchers with TestUt
           .get(Name("A"))
           .map(_.vscPos.line.toInt) should equal(Some(0))
 
+      "return the references to a name in order of appearance" in:
+        val parser = BAMLParser(fileWithReferences)
+        parser.BAMLDSL.run() shouldBe successful
+        val actual = parser.symbolTable.referencesTo(Name("A")).map: token =>
+          (token.vscPos.line.toInt, token.vscPos.character.toInt)
+        actual should equal(List((2, 12), (3, 20)))
+
+      "recognize the names declared as classes, enums, or clients" in:
+        val parser = BAMLParser(fileWithReferences + "\nenum E { X }")
+        parser.BAMLDSL.run() shouldBe successful
+        val actual = List("M", "A", "B", "E", "F", "x", "Z").map: name =>
+          parser.symbolTable.isTypeOrClient(Name(name))
+        actual should equal(List(true, true, true, true, false, false, false))
+
 end AdditionalParserTests

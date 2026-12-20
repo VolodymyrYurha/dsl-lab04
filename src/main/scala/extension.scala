@@ -96,6 +96,9 @@ object extension:
     registerDefinitionProvider(bamlDocumentSelector,
       BAMLLanguageFeatures.BAMLDefinitionProvider)
 
+    registerReferenceProvider(bamlDocumentSelector,
+      BAMLLanguageFeatures.BAMLReferenceProvider)
+
     ()
   end activate
 
