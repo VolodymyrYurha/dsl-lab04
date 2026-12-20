@@ -2,10 +2,12 @@ package ch.usi.si.maise.edsl.baml.externalDSL
 
 import ch.usi.si.maise.edsl.baml.model.*
 import ch.usi.si.maise.edsl.common.Token
+import ch.usi.si.maise.edsl.common.DeclarationBlockSymbol
 import scala.util.Try
 
 import facades.vscode.mod.Diagnostic
 import facades.vscode.mod.DiagnosticSeverity
+import facades.vscode.mod.DocumentSymbol
 
 /** A symbol table for the BAML DSL.
   *
@@ -30,6 +32,8 @@ import facades.vscode.mod.DiagnosticSeverity
   *   the constructed BAML file, available only if the parser succeeds.
   * @param diagnostics
   *   the list of diagnostics.
+  * @param symbols
+  *   the document symbols of the declarations, in reverse order.
   */
 private case class SymbolTable(
     private val nameToDeclaration: Map[Name, BAMLDeclaration] = Map(),
@@ -38,7 +42,8 @@ private case class SymbolTable(
     val bamlFile: Option[BAMLFile] = None,
     val diagnostics: List[Diagnostic] = List(),
     val nameToDefinition: Map[Name, Token[Name]] = Map(),
-    val references: List[Token[Name]] = List()
+    val references: List[Token[Name]] = List(),
+    val symbols: List[DocumentSymbol] = List()
 ):
 
   // Helper methods to construct diagnostics
@@ -109,6 +114,18 @@ private case class SymbolTable(
 
   def addReference(nameToken: Token[Name]): SymbolTable =
     this.copy(references = nameToken :: references)
+
+  /** Adds a document symbol to the table.
+    */
+  def addSymbol(symbolInfo: DocumentSymbol): SymbolTable =
+    this.copy(symbols = symbolInfo :: symbols)
+
+  /** Adds a declaration block, a special symbol with children.
+    */
+  def addDeclarationBlock(
+      declarationBlockSymbol: DeclarationBlockSymbol
+  ): SymbolTable =
+    this.addSymbol(declarationBlockSymbol.asVSCDocumentSymbol)
 
   def isTypeOrClient(name: Name): Boolean =
     resolveType(name).isSuccess || resolveClient(name).isSuccess
