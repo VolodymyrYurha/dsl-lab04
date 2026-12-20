@@ -93,6 +93,15 @@ object extension:
     val bamlDocumentSelector: DocumentSelector =
       DocumentFilter().setScheme("file").setLanguage("baml")
 
+    registerDocumentSymbolProvider(bamlDocumentSelector,
+      BAMLLanguageFeatures.BAMLDocumentSymbolProvider)
+
+    registerDefinitionProvider(bamlDocumentSelector,
+      BAMLLanguageFeatures.BAMLDefinitionProvider)
+
+    registerReferenceProvider(bamlDocumentSelector,
+      BAMLLanguageFeatures.BAMLReferenceProvider)
+
     ()
   end activate
 

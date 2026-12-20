@@ -7,3 +7,5 @@ target/
 .bsp/
 out/
 .DS_Store
+
+lectures/

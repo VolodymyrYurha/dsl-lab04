@@ -2,10 +2,12 @@ package ch.usi.si.maise.edsl.baml.externalDSL
 
 import ch.usi.si.maise.edsl.baml.model.*
 import ch.usi.si.maise.edsl.common.Token
+import ch.usi.si.maise.edsl.common.DeclarationBlockSymbol
 import scala.util.Try
 
 import facades.vscode.mod.Diagnostic
 import facades.vscode.mod.DiagnosticSeverity
+import facades.vscode.mod.DocumentSymbol
 
 /** A symbol table for the BAML DSL.
   *
@@ -30,13 +32,18 @@ import facades.vscode.mod.DiagnosticSeverity
   *   the constructed BAML file, available only if the parser succeeds.
   * @param diagnostics
   *   the list of diagnostics.
+  * @param symbols
+  *   the document symbols of the declarations, in reverse order.
   */
 private case class SymbolTable(
     private val nameToDeclaration: Map[Name, BAMLDeclaration] = Map(),
     private val currentDeclaration: Option[CurrentDeclaration] = None,
     private val currentMembers: Seq[BAMLMember] = Seq(),
     val bamlFile: Option[BAMLFile] = None,
-    val diagnostics: List[Diagnostic] = List()
+    val diagnostics: List[Diagnostic] = List(),
+    val nameToDefinition: Map[Name, Token[Name]] = Map(),
+    val references: List[Token[Name]] = List(),
+    val symbols: List[DocumentSymbol] = List()
 ):
 
   // Helper methods to construct diagnostics
@@ -101,8 +108,30 @@ private case class SymbolTable(
       this.copy(diagnostics = alreadyDeclared(nameToken) :: diagnostics)
     else
       this.copy(
-        nameToDeclaration = nameToDeclaration + (nameToken.elem -> declaration)
+        nameToDeclaration = nameToDeclaration + (nameToken.elem -> declaration),
+        nameToDefinition = nameToDefinition + (nameToken.elem -> nameToken)
       )
+
+  def addReference(nameToken: Token[Name]): SymbolTable =
+    this.copy(references = nameToken :: references)
+
+  /** Adds a document symbol to the table.
+    */
+  def addSymbol(symbolInfo: DocumentSymbol): SymbolTable =
+    this.copy(symbols = symbolInfo :: symbols)
+
+  /** Adds a declaration block, a special symbol with children.
+    */
+  def addDeclarationBlock(
+      declarationBlockSymbol: DeclarationBlockSymbol
+  ): SymbolTable =
+    this.addSymbol(declarationBlockSymbol.asVSCDocumentSymbol)
+
+  def isTypeOrClient(name: Name): Boolean =
+    resolveType(name).isSuccess || resolveClient(name).isSuccess
+
+  def referencesTo(name: Name): List[Token[Name]] =
+    references.filter(reference => reference.elem == name).reverse
 
   /** Resolves a name as a declared type, returning a class reference or an enum
     * reference depending on how the name has been declared.
@@ -114,14 +143,14 @@ private case class SymbolTable(
     Try:
       if (!nameToDeclaration.contains(name))
         throw IllegalArgumentException(
-          s"Type named ${name.rep} has not been declared"
+          s"${ParserFailures.failureToIgnore}: Type named ${name.rep} has not been declared"
         )
       nameToDeclaration(name) match
         case c: BAMLClassDeclaration => BAMLClassReference(c.name)
         case e: BAMLEnumDeclaration  => BAMLEnumReference(e.name)
         case _ =>
           throw IllegalArgumentException(
-            s"Name ${name.rep} has not been declared as a type"
+            s"${ParserFailures.failureToIgnore}: Name ${name.rep} has not been declared as a type"
           )
 
   /** Resolves a name as a client or fails if the name is undefined or has been
@@ -135,14 +164,41 @@ private case class SymbolTable(
     Try:
       if (!nameToDeclaration.contains(name))
         throw IllegalArgumentException(
-          s"client named ${name.rep} has not been declared"
+          s"${ParserFailures.failureToIgnore}: client named ${name.rep} has not been declared"
         )
       nameToDeclaration(name) match
         case c: BAMLClientDeclaration => BAMLClientReference(c.name)
         case _ =>
           throw IllegalArgumentException(
-            s"Name ${name.rep} has not been declared as a client"
+            s"${ParserFailures.failureToIgnore}: Name ${name.rep} has not been declared as a client"
           )
+
+  def ensureNameIsType(nameToken: Token[Name]): SymbolTable =
+    if (!nameToDeclaration.contains(nameToken.elem)) then
+      this.copy(diagnostics = undefinedObject("type", nameToken) :: diagnostics)
+    else
+      nameToDeclaration(nameToken.elem) match
+        case _: BAMLClassDeclaration => this
+        case _: BAMLEnumDeclaration  => this
+        case _ =>
+          this.copy(diagnostics = wrongObject("type", nameToken) :: diagnostics)
+    end if
+  end ensureNameIsType
+
+  def ensureNameIsClient(nameToken: Token[Name]): SymbolTable =
+    if (!nameToDeclaration.contains(nameToken.elem)) then
+      this.copy(diagnostics =
+        undefinedObject("client", nameToken) :: diagnostics
+      )
+    else
+      nameToDeclaration(nameToken.elem) match
+        case _: BAMLClientDeclaration => this
+        case _ =>
+          this.copy(diagnostics =
+            wrongObject("client", nameToken) :: diagnostics
+          )
+    end if
+  end ensureNameIsClient
 
   // Members of classes and enums
 
@@ -245,3 +301,6 @@ private case class SymbolTable(
 private enum CurrentDeclaration(val name: Name):
   case CurrentClass(className: Name) extends CurrentDeclaration(className)
   case CurrentEnum(enumName: Name) extends CurrentDeclaration(enumName)
+
+object ParserFailures:
+  val failureToIgnore = "Failure to Ignore"

@@ -11,6 +11,7 @@ import scala.util.Failure
 import org.parboiled2.ParseError
 import org.parboiled2.RuleTrace
 import org.parboiled2.RuleTrace.Fail
+import facades.vscode.mod.SymbolKind
 
 /** This suite tests the parser combinators for the syntax of the BAML
   * language, with semantic actions, and the diagnostics produced by the symbol
@@ -214,30 +215,61 @@ class ParserTests extends AnyWordSpec with should.Matchers with TestUtils:
       "requirement failed: a client must have a model option with a string value"
   )
 
+  def referenceDiagnosticsTest(
+      file: String,
+      expected: List[ExpectedDiagnostic]
+  ) =
+    val parser = BAMLParser(file)
+    val result = parser.BAMLDSL.run()
+    result should not be successful
+    inside(result):
+      case Failure(ParseError(_, _, RuleTrace(_, Fail(actualMessage)) :: _)) =>
+        actualMessage.replaceAll("\\[|\\]", "") should startWith(
+          "Failure to Ignore"
+        )
+    val actual = parser.symbolTable.diagnostics.map: diagnostic =>
+      ExpectedDiagnostic(
+        diagnostic.message,
+        diagnostic.range.start.line.toInt,
+        diagnostic.range.start.character.toInt,
+        diagnostic.range.end.character.toInt
+      )
+    actual should equal(expected)
+
   val invalidReferences = List(
-    "class A { b B }" -> "Type named B has not been declared",
-    "class Node { next Node? }" -> "Type named Node has not been declared",
-    "class A { b B }\nclass B { x int }" -> "Type named B has not been declared",
+    "class A { b B }" ->
+      List(ExpectedDiagnostic("type name B has not been defined", 0, 12, 13)),
+    "class Node { next Node? }" ->
+      List(
+        ExpectedDiagnostic("type name Node has not been defined", 0, 18, 22)
+      ),
+    "class A { b B }\nclass B { x int }" ->
+      List(ExpectedDiagnostic("type name B has not been defined", 0, 12, 13)),
     "client<llm> A { provider openai options { model \"gpt-4o\" } }\nclass B { c A }" ->
-      "Name A has not been declared as a type"
+      List(ExpectedDiagnostic("Name A is not a type", 1, 12, 13))
   )
 
   val functionWithModel =
     "client<llm> MyModel { provider openai options { model \"gpt-4o\" } }\n"
 
   val invalidFunctions = List(
-    "function F(x: int) -> int { client C prompt #\"x\"# }" ->
-      "client named C has not been declared",
-    "class C { x int }\nfunction F(x: int) -> int { client C prompt #\"x\"# }" ->
-      "Name C has not been declared as a client",
     s"${functionWithModel}function f(x: int) -> int { client MyModel prompt #\"x\"# }" ->
       "requirement failed: function names must start with an uppercase letter",
     s"${functionWithModel}function F(x: int, x: string) -> int { client MyModel prompt #\"x\"# }" ->
-      "requirement failed: parameter names must be distinct",
+      "requirement failed: parameter names must be distinct"
+  )
+
+  val invalidFunctionReferences = List(
+    "function F(x: int) -> int { client C prompt #\"x\"# }" ->
+      List(ExpectedDiagnostic("client name C has not been defined", 0, 35, 36)),
+    "class C { x int }\nfunction F(x: int) -> int { client C prompt #\"x\"# }" ->
+      List(ExpectedDiagnostic("Name C is not a client", 1, 35, 36)),
     s"${functionWithModel}function F(x: Resume) -> int { client MyModel prompt #\"x\"# }" ->
-      "Type named Resume has not been declared",
+      List(
+        ExpectedDiagnostic("type name Resume has not been defined", 1, 14, 20)
+      ),
     s"${functionWithModel}function F(x: int) -> int { client MyModel prompt #\"x\"# }\nclass A { f F }" ->
-      "Name F has not been declared as a type"
+      List(ExpectedDiagnostic("Name F is not a type", 2, 12, 13))
   )
 
   val files = List(
@@ -364,14 +396,19 @@ class ParserTests extends AnyWordSpec with should.Matchers with TestUtils:
           semanticFailureTest(file, expectedMessage)
 
     "parsing references to undeclared types, to the declared class itself, to types declared later, or to clients" should:
-      invalidReferences.foreach: (file, expectedMessage) =>
-        s"fail to recognize `${file.replace("\n", "\\n")}` with proper message" in:
-          semanticFailureTest(file, expectedMessage)
+      invalidReferences.foreach: (file, expectedDiagnostics) =>
+        s"fail to recognize `${file.replace("\n", "\\n")}` and produce a diagnostic on the wrong reference" in:
+          referenceDiagnosticsTest(file, expectedDiagnostics)
 
     "parsing invalid function declarations" should:
       invalidFunctions.foreach: (file, expectedMessage) =>
         s"fail to recognize `${file.replace("\n", "\\n")}` with proper message" in:
           semanticFailureTest(file, expectedMessage)
+
+    "parsing function declarations with wrong references to types or clients" should:
+      invalidFunctionReferences.foreach: (file, expectedDiagnostics) =>
+        s"fail to recognize `${file.replace("\n", "\\n")}` and produce a diagnostic on the wrong reference" in:
+          referenceDiagnosticsTest(file, expectedDiagnostics)
 
     "parsing redeclared names or members" should:
       redeclarations.foreach: (file, expectedDiagnostics) =>
@@ -395,5 +432,99 @@ end ParserTests
 /** Add further tests in this class.
   */
 class AdditionalParserTests extends AnyWordSpec with should.Matchers with TestUtils:
+
+  val fileWithReferences =
+    "client<llm> M { provider openai options { model \"gpt-4o\" } }\n" +
+      "class A { x int }\n" +
+      "class B { a A }\n" +
+      "function F(x: B) -> A { client M prompt #\"A\"# }"
+
+  "The BAML parser" when:
+    "parsing a file with references to types and clients" should:
+      "record the token of every reference, and not the words in prompts" in:
+        val parser = BAMLParser(fileWithReferences)
+        parser.BAMLDSL.run() shouldBe successful
+        val actual = parser.symbolTable.references.reverse.map: token =>
+          (token.rep, token.vscPos.line.toInt, token.vscPos.character.toInt)
+        actual should equal(
+          List(("A", 2, 12), ("B", 3, 14), ("A", 3, 20), ("M", 3, 31))
+        )
+
+      "record the token of every declared name" in:
+        val parser = BAMLParser(fileWithReferences)
+        parser.BAMLDSL.run() shouldBe successful
+        val actual = List("M", "A", "B", "F").map: name =>
+          parser.symbolTable.nameToDefinition
+            .get(Name(name))
+            .map: token =>
+              (token.vscPos.line.toInt, token.vscPos.character.toInt)
+        actual should equal(
+          List(Some((0, 12)), Some((1, 6)), Some((2, 6)), Some((3, 9)))
+        )
+
+      "keep the first declaration of a redeclared name" in:
+        val parser = BAMLParser("class A { x int }\nclass A { y int }")
+        parser.BAMLDSL.run() shouldBe successful
+        parser.symbolTable.nameToDefinition
+          .get(Name("A"))
+          .map(_.vscPos.line.toInt) should equal(Some(0))
+
+      "return the references to a name in order of appearance" in:
+        val parser = BAMLParser(fileWithReferences)
+        parser.BAMLDSL.run() shouldBe successful
+        val actual = parser.symbolTable.referencesTo(Name("A")).map: token =>
+          (token.vscPos.line.toInt, token.vscPos.character.toInt)
+        actual should equal(List((2, 12), (3, 20)))
+
+      "recognize the names declared as classes, enums, or clients" in:
+        val parser = BAMLParser(fileWithReferences + "\nenum E { X }")
+        parser.BAMLDSL.run() shouldBe successful
+        val actual = List("M", "A", "B", "E", "F", "x", "Z").map: name =>
+          parser.symbolTable.isTypeOrClient(Name(name))
+        actual should equal(List(true, true, true, true, false, false, false))
+
+    "parsing a file with declarations" should:
+      "record a document symbol for every declaration, with its members as children" in:
+        val parser = BAMLParser(fileWithReferences + "\nenum E { X Y }")
+        parser.BAMLDSL.run() shouldBe successful
+        // the symbols are prepended, so the last declaration comes first
+        val actual = parser.symbolTable.symbols.map: symbol =>
+          (
+            symbol.name,
+            symbol.detail,
+            symbol.kind,
+            symbol.children.toList.map(child => child.name)
+          )
+        actual should equal(
+          List(
+            ("E", "enum", SymbolKind.Enum, List("X", "Y")),
+            ("F", "function", SymbolKind.Function, List("x")),
+            ("B", "class", SymbolKind.Class, List("a")),
+            ("A", "class", SymbolKind.Class, List("x")),
+            ("M", "client", SymbolKind.Object, List("model"))
+          )
+        )
+
+      "use the whole declaration as range, and the name as selection range" in:
+        val parser = BAMLParser("class A {\n  x int\n}")
+        parser.BAMLDSL.run() shouldBe successful
+        val symbol = parser.symbolTable.symbols.head
+        val positions = List(
+          symbol.range.start,
+          symbol.range.end,
+          symbol.selectionRange.start,
+          symbol.selectionRange.end,
+          symbol.children.head.range.start
+        )
+        val actual = positions.map: position =>
+          (position.line.toInt, position.character.toInt)
+        actual should equal(List((0, 0), (2, 1), (0, 6), (0, 7), (1, 2)))
+
+      "keep the symbols of the declarations before a parser failure" in:
+        val parser = BAMLParser("class A { x int }\nclass B { y C }")
+        parser.BAMLDSL.run() should not be successful
+        parser.symbolTable.symbols.map(symbol => symbol.name) should equal(
+          List("A")
+        )
 
 end AdditionalParserTests

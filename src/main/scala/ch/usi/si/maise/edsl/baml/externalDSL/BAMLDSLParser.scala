@@ -3,7 +3,11 @@ package ch.usi.si.maise.edsl.baml.externalDSL
 import org.parboiled2.*
 import ch.usi.si.maise.edsl.baml.model.*
 import ch.usi.si.maise.edsl.common.Token
+import ch.usi.si.maise.edsl.baml.language.BAMLDeclarationBlockSymbol
 import scala.util.Try
+
+import facades.vscode.mod.SymbolKind
+import facades.vscode.mod.{Range => VRange}
 
 /** Trait to declare grammar rules for the BAML DSL. It extends the trait that
   * declares tokens, so that the corresponding methods are available and can be
@@ -55,6 +59,9 @@ trait BAMLRules extends BAMLTokens:
     *
     * A class is added to the symbol table only after its fields have been
     * parsed, so its fields cannot refer to the class itself.
+    *
+    * The rule also adds a document symbol for the class, with its fields as
+    * children.
     */
   def ClassDeclaration: Rule1[BAMLClassDeclaration] = rule:
     `class` ~ ClassDeclarationHeader ~ `{` ~ zeroOrMore(ClassField) ~ `}` ~> (
@@ -62,10 +69,23 @@ trait BAMLRules extends BAMLTokens:
           classKeyword: Token[String],
           nameToken: Token[Name],
           openingBrace: Token[String],
+          fieldTokens: Seq[Token[Name]],
           closingBrace: Token[String]
       ) =>
         val newClass = this._symbolTable.exitCurrentClass()
         this._symbolTable = this._symbolTable.addDeclaration(nameToken, newClass)
+        val fullRange =
+          VRange(classKeyword.vscRange.start, closingBrace.vscRange.end)
+        val declarationBlock = BAMLDeclarationBlockSymbol(
+          classKeyword,
+          nameToken,
+          SymbolKind.Class,
+          fieldTokens.toList,
+          SymbolKind.Field,
+          fullRange
+        )
+        this._symbolTable =
+          this._symbolTable.addDeclarationBlock(declarationBlock)
         newClass
     )
 
@@ -83,10 +103,10 @@ trait BAMLRules extends BAMLTokens:
     * addMemberToCurrentDeclaration method checks that the field has not been
     * declared already, producing a diagnostic.
     *
-    * The rule does not produce any object since the semantics is all performed
-    * inside the symbol table.
+    * The semantics is all performed inside the symbol table: the rule only
+    * produces the token of the name of the field, used for document symbols.
     */
-  def ClassField: Rule0 = rule:
+  def ClassField: Rule1[Token[Name]] = rule:
     Identifier ~ Type ~ Attributes ~> (
       (
           nameToken: Token[Name],
@@ -102,10 +122,12 @@ trait BAMLRules extends BAMLTokens:
         )
         this._symbolTable =
           this._symbolTable.addMemberToCurrentDeclaration(nameToken, newField)
+        nameToken
     )
 
   /** Declaration of an enum. It works as the class case, w.r.t. the way the
-    * enum and its values are constructed.
+    * enum and its values are constructed. It also adds a document symbol for
+    * the enum, with its values as children.
     */
   def EnumDeclaration: Rule1[BAMLEnumDeclaration] = rule:
     `enum` ~ EnumDeclarationHeader ~ `{` ~ oneOrMore(EnumValue) ~ `}` ~> (
@@ -113,10 +135,23 @@ trait BAMLRules extends BAMLTokens:
           enumKeyword: Token[String],
           nameToken: Token[Name],
           openingBrace: Token[String],
+          valueTokens: Seq[Token[Name]],
           closingBrace: Token[String]
       ) =>
         val newEnum = this._symbolTable.exitCurrentEnum()
         this._symbolTable = this._symbolTable.addDeclaration(nameToken, newEnum)
+        val fullRange =
+          VRange(enumKeyword.vscRange.start, closingBrace.vscRange.end)
+        val declarationBlock = BAMLDeclarationBlockSymbol(
+          enumKeyword,
+          nameToken,
+          SymbolKind.Enum,
+          valueTokens.toList,
+          SymbolKind.EnumMember,
+          fullRange
+        )
+        this._symbolTable =
+          this._symbolTable.addDeclarationBlock(declarationBlock)
         newEnum
     )
 
@@ -128,10 +163,10 @@ trait BAMLRules extends BAMLTokens:
       nameToken
     )
 
-  /** Enum value declaration. As for fields, the rule does not produce any
-    * object.
+  /** Enum value declaration. As for fields, the rule only produces the token of
+    * the name of the value.
     */
-  def EnumValue: Rule0 = rule:
+  def EnumValue: Rule1[Token[Name]] = rule:
     Identifier ~ Attributes ~> (
       (
           nameToken: Token[Name],
@@ -145,6 +180,7 @@ trait BAMLRules extends BAMLTokens:
         )
         this._symbolTable =
           this._symbolTable.addMemberToCurrentDeclaration(nameToken, newValue)
+        nameToken
     )
 
   /** The attributes of a member, i.e. an optional alias followed by an optional
@@ -198,6 +234,8 @@ trait BAMLRules extends BAMLTokens:
     */
   def TypeReference: Rule1[BAMLTypeReference] = rule:
     Identifier ~> ((nameToken: Token[Name]) =>
+      this._symbolTable = this._symbolTable.addReference(nameToken)
+      this._symbolTable = this._symbolTable.ensureNameIsType(nameToken)
       val tryResult = this._symbolTable.resolveType(nameToken.elem)
       tryResult.getOrFailParser
     )
@@ -206,6 +244,9 @@ trait BAMLRules extends BAMLTokens:
 
   /** Declaration of a client. Constructing it fails the parser if there is no
     * `model` option with a string value.
+    *
+    * The rule also adds a document symbol for the client, with its options as
+    * children.
     */
   def ClientDeclaration: Rule1[BAMLClientDeclaration] = rule:
     `client` ~ `<` ~ `llm` ~ `>` ~ Identifier ~ `{` ~
@@ -221,34 +262,50 @@ trait BAMLRules extends BAMLTokens:
             openingBrace: Token[String],
             providerKeyword: Token[String],
             provider: Token[BAMLProvider],
-            options: Seq[BAMLClientOption],
+            optionTokens: Seq[Token[BAMLClientOption]],
             closingBrace: Token[String]
         ) =>
+          val options = optionTokens.map(optionToken => optionToken.elem)
           val tryNewClient =
             Try(BAMLClientDeclaration(nameToken.elem, provider.elem, options))
           val tryResult = tryNewClient.map: newClient =>
             this._symbolTable =
               this._symbolTable.addDeclaration(nameToken, newClient)
+            val fullRange =
+              VRange(clientKeyword.vscRange.start, closingBrace.vscRange.end)
+            val declarationBlock = BAMLDeclarationBlockSymbol(
+              clientKeyword,
+              nameToken,
+              SymbolKind.Object,
+              optionTokens.toList,
+              SymbolKind.Property,
+              fullRange
+            )
+            this._symbolTable =
+              this._symbolTable.addDeclarationBlock(declarationBlock)
             newClient
           tryResult.getOrFailParser
       )
 
   /** The options block of a client.
     */
-  def ClientOptions: Rule1[Seq[BAMLClientOption]] = rule:
+  def ClientOptions: Rule1[Seq[Token[BAMLClientOption]]] = rule:
     `options` ~ `{` ~ zeroOrMore(ClientOption) ~ `}` ~> (
       (
           optionsKeyword: Token[String],
           openingBrace: Token[String],
-          options: Seq[BAMLClientOption],
+          options: Seq[Token[BAMLClientOption]],
           closingBrace: Token[String]
       ) => options
     )
 
-  def ClientOption: Rule1[BAMLClientOption] = rule:
+  /** A client option. The option is wrapped in the token of its key, so that
+    * its position can be used for document symbols.
+    */
+  def ClientOption: Rule1[Token[BAMLClientOption]] = rule:
     Identifier ~ ValueRule ~> (
       (keyToken: Token[Name], valueToken: Token[BAMLValue]) =>
-        BAMLClientOption(keyToken.elem, valueToken.elem)
+        keyToken.map(key => BAMLClientOption(key, valueToken.elem))
     )
 
   /** A value, i.e., a literal or a reference to an environment variable. Since
@@ -264,6 +321,9 @@ trait BAMLRules extends BAMLTokens:
   /** Declaration of a function. Constructing it fails the parser if the name
     * does not start with an uppercase letter, or if two parameters have the
     * same name.
+    *
+    * The rule also adds a document symbol for the function, with its
+    * parameters as children.
     */
   def FunctionDeclaration: Rule1[BAMLFunctionDeclaration] = rule:
     `function` ~ Identifier ~
@@ -275,7 +335,7 @@ trait BAMLRules extends BAMLTokens:
             functionKeyword: Token[String],
             nameToken: Token[Name],
             _,
-            parameters: Seq[BAMLParameter],
+            parameterTokens: Seq[Token[BAMLParameter]],
             _,
             arrow: Token[String],
             returnType: BAMLType,
@@ -286,6 +346,8 @@ trait BAMLRules extends BAMLTokens:
             prompt: Token[BAMLPrompt],
             closingBrace: Token[String]
         ) =>
+          val parameters =
+            parameterTokens.map(parameterToken => parameterToken.elem)
           val tryNewFunction = Try(
             BAMLFunctionDeclaration(
               nameToken.elem,
@@ -298,14 +360,29 @@ trait BAMLRules extends BAMLTokens:
           val tryResult = tryNewFunction.map: newFunction =>
             this._symbolTable =
               this._symbolTable.addDeclaration(nameToken, newFunction)
+            val fullRange =
+              VRange(functionKeyword.vscRange.start, closingBrace.vscRange.end)
+            val declarationBlock = BAMLDeclarationBlockSymbol(
+              functionKeyword,
+              nameToken,
+              SymbolKind.Function,
+              parameterTokens.toList,
+              SymbolKind.Variable,
+              fullRange
+            )
+            this._symbolTable =
+              this._symbolTable.addDeclarationBlock(declarationBlock)
             newFunction
           tryResult.getOrFailParser
       )
 
-  def Parameter: Rule1[BAMLParameter] = rule:
+  /** A parameter of a function. The parameter is wrapped in the token of its
+    * name, so that its position can be used for document symbols.
+    */
+  def Parameter: Rule1[Token[BAMLParameter]] = rule:
     Identifier ~ `:` ~ Type ~> (
       (nameToken: Token[Name], _, parameterType: BAMLType) =>
-        BAMLParameter(nameToken.elem, parameterType)
+        nameToken.map(name => BAMLParameter(name, parameterType))
     )
 
   /** A reference to a previously declared client.
@@ -316,6 +393,8 @@ trait BAMLRules extends BAMLTokens:
     */
   def ClientReference: Rule1[BAMLClientReference] = rule:
     Identifier ~> ((nameToken: Token[Name]) =>
+      this._symbolTable = this._symbolTable.addReference(nameToken)
+      this._symbolTable = this._symbolTable.ensureNameIsClient(nameToken)
       val tryResult = this._symbolTable.resolveClient(nameToken.elem)
       tryResult.getOrFailParser
     )
