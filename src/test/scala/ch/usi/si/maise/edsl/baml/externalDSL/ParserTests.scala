@@ -432,4 +432,40 @@ end ParserTests
   */
 class AdditionalParserTests extends AnyWordSpec with should.Matchers with TestUtils:
 
+  val fileWithReferences =
+    "client<llm> M { provider openai options { model \"gpt-4o\" } }\n" +
+      "class A { x int }\n" +
+      "class B { a A }\n" +
+      "function F(x: B) -> A { client M prompt #\"A\"# }"
+
+  "The BAML parser" when:
+    "parsing a file with references to types and clients" should:
+      "record the token of every reference, and not the words in prompts" in:
+        val parser = BAMLParser(fileWithReferences)
+        parser.BAMLDSL.run() shouldBe successful
+        val actual = parser.symbolTable.references.reverse.map: token =>
+          (token.rep, token.vscPos.line.toInt, token.vscPos.character.toInt)
+        actual should equal(
+          List(("A", 2, 12), ("B", 3, 14), ("A", 3, 20), ("M", 3, 31))
+        )
+
+      "record the token of every declared name" in:
+        val parser = BAMLParser(fileWithReferences)
+        parser.BAMLDSL.run() shouldBe successful
+        val actual = List("M", "A", "B", "F").map: name =>
+          parser.symbolTable.nameToDefinition
+            .get(Name(name))
+            .map: token =>
+              (token.vscPos.line.toInt, token.vscPos.character.toInt)
+        actual should equal(
+          List(Some((0, 12)), Some((1, 6)), Some((2, 6)), Some((3, 9)))
+        )
+
+      "keep the first declaration of a redeclared name" in:
+        val parser = BAMLParser("class A { x int }\nclass A { y int }")
+        parser.BAMLDSL.run() shouldBe successful
+        parser.symbolTable.nameToDefinition
+          .get(Name("A"))
+          .map(_.vscPos.line.toInt) should equal(Some(0))
+
 end AdditionalParserTests

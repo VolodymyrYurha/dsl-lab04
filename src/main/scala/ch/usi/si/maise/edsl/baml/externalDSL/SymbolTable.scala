@@ -36,7 +36,9 @@ private case class SymbolTable(
     private val currentDeclaration: Option[CurrentDeclaration] = None,
     private val currentMembers: Seq[BAMLMember] = Seq(),
     val bamlFile: Option[BAMLFile] = None,
-    val diagnostics: List[Diagnostic] = List()
+    val diagnostics: List[Diagnostic] = List(),
+    val nameToDefinition: Map[Name, Token[Name]] = Map(),
+    val references: List[Token[Name]] = List()
 ):
 
   // Helper methods to construct diagnostics
@@ -101,8 +103,12 @@ private case class SymbolTable(
       this.copy(diagnostics = alreadyDeclared(nameToken) :: diagnostics)
     else
       this.copy(
-        nameToDeclaration = nameToDeclaration + (nameToken.elem -> declaration)
+        nameToDeclaration = nameToDeclaration + (nameToken.elem -> declaration),
+        nameToDefinition = nameToDefinition + (nameToken.elem -> nameToken)
       )
+
+  def addReference(nameToken: Token[Name]): SymbolTable =
+    this.copy(references = nameToken :: references)
 
   /** Resolves a name as a declared type, returning a class reference or an enum
     * reference depending on how the name has been declared.
