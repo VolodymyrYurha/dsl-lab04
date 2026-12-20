@@ -82,11 +82,11 @@ object BAMLLanguageFeatures:
           case Success(_) => ()
         diagnostics.set(textDocument.uri, diagnosticsArray);
 
-  /** Exercise 2.
-    */
   val BAMLDocumentSymbolProvider =
     DocumentSymbolProvider((textDocument, cancellationResult) =>
-      Seq[DocumentSymbol]().toJSArray
+      optionalParser match
+        case Some(parser) => parser.symbolTable.symbols.toJSArray
+        case None         => Seq[DocumentSymbol]().toJSArray
     )
 
   /** An output channel that you can use for logs.

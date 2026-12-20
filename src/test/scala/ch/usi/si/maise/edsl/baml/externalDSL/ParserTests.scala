@@ -11,6 +11,7 @@ import scala.util.Failure
 import org.parboiled2.ParseError
 import org.parboiled2.RuleTrace
 import org.parboiled2.RuleTrace.Fail
+import facades.vscode.mod.SymbolKind
 
 /** This suite tests the parser combinators for the syntax of the BAML
   * language, with semantic actions, and the diagnostics produced by the symbol
@@ -481,5 +482,49 @@ class AdditionalParserTests extends AnyWordSpec with should.Matchers with TestUt
         val actual = List("M", "A", "B", "E", "F", "x", "Z").map: name =>
           parser.symbolTable.isTypeOrClient(Name(name))
         actual should equal(List(true, true, true, true, false, false, false))
+
+    "parsing a file with declarations" should:
+      "record a document symbol for every declaration, with its members as children" in:
+        val parser = BAMLParser(fileWithReferences + "\nenum E { X Y }")
+        parser.BAMLDSL.run() shouldBe successful
+        // the symbols are prepended, so the last declaration comes first
+        val actual = parser.symbolTable.symbols.map: symbol =>
+          (
+            symbol.name,
+            symbol.detail,
+            symbol.kind,
+            symbol.children.toList.map(child => child.name)
+          )
+        actual should equal(
+          List(
+            ("E", "enum", SymbolKind.Enum, List("X", "Y")),
+            ("F", "function", SymbolKind.Function, List("x")),
+            ("B", "class", SymbolKind.Class, List("a")),
+            ("A", "class", SymbolKind.Class, List("x")),
+            ("M", "client", SymbolKind.Object, List("model"))
+          )
+        )
+
+      "use the whole declaration as range, and the name as selection range" in:
+        val parser = BAMLParser("class A {\n  x int\n}")
+        parser.BAMLDSL.run() shouldBe successful
+        val symbol = parser.symbolTable.symbols.head
+        val positions = List(
+          symbol.range.start,
+          symbol.range.end,
+          symbol.selectionRange.start,
+          symbol.selectionRange.end,
+          symbol.children.head.range.start
+        )
+        val actual = positions.map: position =>
+          (position.line.toInt, position.character.toInt)
+        actual should equal(List((0, 0), (2, 1), (0, 6), (0, 7), (1, 2)))
+
+      "keep the symbols of the declarations before a parser failure" in:
+        val parser = BAMLParser("class A { x int }\nclass B { y C }")
+        parser.BAMLDSL.run() should not be successful
+        parser.symbolTable.symbols.map(symbol => symbol.name) should equal(
+          List("A")
+        )
 
 end AdditionalParserTests
