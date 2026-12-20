@@ -198,6 +198,7 @@ trait BAMLRules extends BAMLTokens:
     */
   def TypeReference: Rule1[BAMLTypeReference] = rule:
     Identifier ~> ((nameToken: Token[Name]) =>
+      this._symbolTable = this._symbolTable.ensureNameIsType(nameToken)
       val tryResult = this._symbolTable.resolveType(nameToken.elem)
       tryResult.getOrFailParser
     )
@@ -316,6 +317,7 @@ trait BAMLRules extends BAMLTokens:
     */
   def ClientReference: Rule1[BAMLClientReference] = rule:
     Identifier ~> ((nameToken: Token[Name]) =>
+      this._symbolTable = this._symbolTable.ensureNameIsClient(nameToken)
       val tryResult = this._symbolTable.resolveClient(nameToken.elem)
       tryResult.getOrFailParser
     )

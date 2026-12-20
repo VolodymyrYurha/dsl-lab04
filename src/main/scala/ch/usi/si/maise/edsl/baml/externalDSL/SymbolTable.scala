@@ -114,14 +114,14 @@ private case class SymbolTable(
     Try:
       if (!nameToDeclaration.contains(name))
         throw IllegalArgumentException(
-          s"Type named ${name.rep} has not been declared"
+          s"${ParserFailures.failureToIgnore}: Type named ${name.rep} has not been declared"
         )
       nameToDeclaration(name) match
         case c: BAMLClassDeclaration => BAMLClassReference(c.name)
         case e: BAMLEnumDeclaration  => BAMLEnumReference(e.name)
         case _ =>
           throw IllegalArgumentException(
-            s"Name ${name.rep} has not been declared as a type"
+            s"${ParserFailures.failureToIgnore}: Name ${name.rep} has not been declared as a type"
           )
 
   /** Resolves a name as a client or fails if the name is undefined or has been
@@ -135,14 +135,41 @@ private case class SymbolTable(
     Try:
       if (!nameToDeclaration.contains(name))
         throw IllegalArgumentException(
-          s"client named ${name.rep} has not been declared"
+          s"${ParserFailures.failureToIgnore}: client named ${name.rep} has not been declared"
         )
       nameToDeclaration(name) match
         case c: BAMLClientDeclaration => BAMLClientReference(c.name)
         case _ =>
           throw IllegalArgumentException(
-            s"Name ${name.rep} has not been declared as a client"
+            s"${ParserFailures.failureToIgnore}: Name ${name.rep} has not been declared as a client"
           )
+
+  def ensureNameIsType(nameToken: Token[Name]): SymbolTable =
+    if (!nameToDeclaration.contains(nameToken.elem)) then
+      this.copy(diagnostics = undefinedObject("type", nameToken) :: diagnostics)
+    else
+      nameToDeclaration(nameToken.elem) match
+        case _: BAMLClassDeclaration => this
+        case _: BAMLEnumDeclaration  => this
+        case _ =>
+          this.copy(diagnostics = wrongObject("type", nameToken) :: diagnostics)
+    end if
+  end ensureNameIsType
+
+  def ensureNameIsClient(nameToken: Token[Name]): SymbolTable =
+    if (!nameToDeclaration.contains(nameToken.elem)) then
+      this.copy(diagnostics =
+        undefinedObject("client", nameToken) :: diagnostics
+      )
+    else
+      nameToDeclaration(nameToken.elem) match
+        case _: BAMLClientDeclaration => this
+        case _ =>
+          this.copy(diagnostics =
+            wrongObject("client", nameToken) :: diagnostics
+          )
+    end if
+  end ensureNameIsClient
 
   // Members of classes and enums
 
@@ -245,3 +272,6 @@ private case class SymbolTable(
 private enum CurrentDeclaration(val name: Name):
   case CurrentClass(className: Name) extends CurrentDeclaration(className)
   case CurrentEnum(enumName: Name) extends CurrentDeclaration(enumName)
+
+object ParserFailures:
+  val failureToIgnore = "Failure to Ignore"
