@@ -102,6 +102,9 @@ object extension:
     registerReferenceProvider(bamlDocumentSelector,
       BAMLLanguageFeatures.BAMLReferenceProvider)
 
+    registerRenameProvider(bamlDocumentSelector,
+      BAMLLanguageFeatures.BAMLRenameProvider)
+
     ()
   end activate
 
