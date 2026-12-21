@@ -487,7 +487,6 @@ class AdditionalParserTests extends AnyWordSpec with should.Matchers with TestUt
       "record a document symbol for every declaration, with its members as children" in:
         val parser = BAMLParser(fileWithReferences + "\nenum E { X Y }")
         parser.BAMLDSL.run() shouldBe successful
-        // the symbols are prepended, so the last declaration comes first
         val actual = parser.symbolTable.symbols.map: symbol =>
           (
             symbol.name,

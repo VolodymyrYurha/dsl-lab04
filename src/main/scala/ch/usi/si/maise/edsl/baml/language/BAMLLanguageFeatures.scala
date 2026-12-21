@@ -82,6 +82,8 @@ object BAMLLanguageFeatures:
           case Success(_) => ()
         diagnostics.set(textDocument.uri, diagnosticsArray);
 
+  /** Exercise 2.
+    */
   val BAMLDocumentSymbolProvider =
     DocumentSymbolProvider((textDocument, cancellationResult) =>
       optionalParser match

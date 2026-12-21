@@ -32,8 +32,6 @@ import facades.vscode.mod.DocumentSymbol
   *   the constructed BAML file, available only if the parser succeeds.
   * @param diagnostics
   *   the list of diagnostics.
-  * @param symbols
-  *   the document symbols of the declarations, in reverse order.
   */
 private case class SymbolTable(
     private val nameToDeclaration: Map[Name, BAMLDeclaration] = Map(),
@@ -115,13 +113,9 @@ private case class SymbolTable(
   def addReference(nameToken: Token[Name]): SymbolTable =
     this.copy(references = nameToken :: references)
 
-  /** Adds a document symbol to the table.
-    */
   def addSymbol(symbolInfo: DocumentSymbol): SymbolTable =
     this.copy(symbols = symbolInfo :: symbols)
 
-  /** Adds a declaration block, a special symbol with children.
-    */
   def addDeclarationBlock(
       declarationBlockSymbol: DeclarationBlockSymbol
   ): SymbolTable =
