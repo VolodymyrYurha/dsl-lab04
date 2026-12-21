@@ -11,6 +11,9 @@ import facades.vscode.mod.DocumentSymbol
 import facades.vscode.mod.DocumentSymbolProvider
 import facades.vscode.mod.DefinitionProvider
 import facades.vscode.mod.ReferenceProvider
+import facades.vscode.mod.RenameProvider
+import facades.vscode.mod.WorkspaceEdit
+import facades.vscode.mod.CancellationToken
 import facades.vscode.mod.Position
 import facades.vscode.mod.Location
 import facades.vscode.mod.Diagnostic
@@ -129,5 +132,64 @@ object BAMLLanguageFeatures:
           Location(textDocument.uri, token.vscRange)
       result.toJSArray
     )
+
+  /** Finds the class, enum, or client at the given position. It throws an
+    * exception if there is none, so that the rename is refused.
+    */
+  private def tokenToRename(
+      parser: BAMLParser,
+      position: Position
+  ): Token[Name] =
+    val symbolTable = parser.symbolTable
+    if symbolTable.bamlFile.isEmpty then
+      throw new Exception("Fix the errors in the file before renaming")
+
+    val declarations = symbolTable.nameToDefinition.values.toList
+    val optToken = (symbolTable.references ++ declarations).find: token =>
+      isAtPosition(token, position) && symbolTable.isTypeOrClient(token.elem)
+    optToken match
+      case Some(token) => token
+      case None =>
+        throw new Exception("Only classes, enums, and clients can be renamed")
+
+  // Exercise 5A
+
+  // Runs when the user presses Enter in the rename box: it returns the edit 
+  // that replaces the declaration and all the references with the new name.
+  private val provideRenameEdits =
+    (
+        textDocument: TextDocument,
+        position: Position,
+        newName: String,
+        cancellationToken: CancellationToken
+    ) =>
+      this.optionalParser match
+        case Some(parser) =>
+          val symbolTable = parser.symbolTable
+          val name = tokenToRename(parser, position).elem
+          val declaration = symbolTable.nameToDefinition(name)
+          val tokens = declaration :: symbolTable.referencesTo(name)
+          val edit = WorkspaceEdit()
+          tokens.foreach: token =>
+            edit.replace(textDocument.uri, token.vscRange, newName)
+          edit
+        case None => throw new Exception("The file has not been parsed yet")
+
+  // Runs when the user presses F2: it returns the range of the name to rename,
+  // or throws an exception if it cannot be renamed.
+  private val prepareRename =
+    (
+        textDocument: TextDocument,
+        position: Position,
+        cancellationToken: CancellationToken
+    ) =>
+      this.optionalParser match
+        case Some(parser) => tokenToRename(parser, position).vscRange
+        case None => throw new Exception("The file has not been parsed yet")
+
+  val BAMLRenameProvider =
+    val provider = RenameProvider(provideRenameEdits)
+    provider.setPrepareRename(prepareRename)
+    provider
 
 end BAMLLanguageFeatures
