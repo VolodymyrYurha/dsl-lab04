@@ -7,16 +7,16 @@ plagiarism.
 
 ## Group
 
-| Name | Surname | USI email |
-| ---- | ------- | --------- |
-|      |         |           |
-|      |         |           |
+| Name      | Surname | USI email     |
+| --------- | ------- | ------------- |
+| Volodymyr | Yurha   | yurhav@usi.ch |
+| Quentin   | Weir    | weirq@usi.ch  |
 
 ## Did you use an LLM?
 
 - [ ] No, we did not use any LLM for this assignment (you can skip the rest of
-  this file, but sign the acknowledgement at the end).
-- [ ] Yes, we used one or more LLMs (fill in all the sections below).
+      this file, but sign the acknowledgement at the end).
+- [x] Yes, we used one or more LLMs (fill in all the sections below).
 
 ## Which LLMs
 
@@ -24,9 +24,9 @@ List every tool you used, with the model when you know it (e.g., GitHub
 Copilot with GPT-6-luna in VS Code, Claude Sonnet 5.5 in the Claude app,
 ChatGPT with GPT-6-luna).
 
-| Tool | Model | Used by (student) |
-| ---- | ----- | ----------------- |
-|      |       |                   |
+| Tool                | Model           | Used by (student) |
+| ------------------- | --------------- | ----------------- |
+| Claude (Claude app) | Claude Opus 5.5 | Volodymyr Yurha   |
 
 ## How you used them
 
@@ -36,7 +36,12 @@ is parsed, suggesting a method that you then modified, autocompletion while
 typing, generating additional examples). Write "Not used" if you did not use an
 LLM for that exercise.
 
-### Exercise ... (add one section per exercise of the assignment)
+### Exercises 1-5
+
+- Exploring the VS Code documentation of the parsing and language feature
+  APIs.
+- Explaining features of the assignment, such as the registration of the
+  providers and why they have to be set up the way they are.
 
 ### Other (examples, documentation, ...)
 
@@ -55,4 +60,4 @@ By writing our names below, we declare that:
 - we take full ownership of the submitted solution, and we are able to
   explain and motivate every part of it during the discussion.
 
-Names:
+Names: Volodymyr Yurha, Quentin Weir
