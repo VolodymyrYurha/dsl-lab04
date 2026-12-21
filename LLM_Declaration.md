@@ -27,6 +27,7 @@ ChatGPT with GPT-6-luna).
 | Tool                | Model           | Used by (student) |
 | ------------------- | --------------- | ----------------- |
 | Claude (Claude app) | Claude Opus 5.5 | Volodymyr Yurha   |
+| Claude (Claude app) | Claude Opus 5.5 | Quentin Weir     |
 
 ## How you used them
 
@@ -42,6 +43,7 @@ LLM for that exercise.
   APIs.
 - Explaining features of the assignment, such as the registration of the
   providers and why they have to be set up the way they are.
+- Generate tests, when necessary.
 
 ### Other (examples, documentation, ...)
 
