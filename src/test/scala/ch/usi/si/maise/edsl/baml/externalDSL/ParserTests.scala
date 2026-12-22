@@ -444,7 +444,7 @@ class AdditionalParserTests extends AnyWordSpec with should.Matchers with TestUt
       "record the token of every reference, and not the words in prompts" in:
         val parser = BAMLParser(fileWithReferences)
         parser.BAMLDSL.run() shouldBe successful
-        val actual = parser.symbolTable.references.reverse.map: token =>
+        val actual = parser.symbolTable.references.map: token =>
           (token.rep, token.vscPos.line.toInt, token.vscPos.character.toInt)
         actual should equal(
           List(("A", 2, 12), ("B", 3, 14), ("A", 3, 20), ("M", 3, 31))
